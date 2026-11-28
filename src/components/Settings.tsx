@@ -8,17 +8,31 @@ import {
   handleSelectAppearance,
   handleSelectPopupWindow,
   handleSelectScroll,
+  handleSelectRecentTabs,
 } from "~/lib/storage";
+import { EMessageFromScriptType } from "~/type/message.ts";
 import { EAppearance, EPopupWindow, EStorage, EScroll } from "~/type/misc";
 
 function Settings() {
   const [theme, setTheme] = useState<EAppearance>(EAppearance.Light);
   const [isFixed, setIsFixed] = useState<EPopupWindow>(EPopupWindow.Fixed);
   const [scroll, setScroll] = useState<EScroll>(EScroll.Default);
+  const [recentTabsEnabled, setRecentTabsEnabled] = useState(true);
+  const [updatingRecentTabs, setUpdatingRecentTabs] = useState(false);
+  const [resettingVisits, setResettingVisits] = useState(false);
+  const [recentTabsStatus, setRecentTabsStatus] = useState<{
+    text: string;
+    error: boolean;
+  } | null>(null);
 
   useEffect(() => {
     browser.storage.local
-      .get([EStorage.Appearance, EStorage.PopupWindow, EStorage.Scroll])
+      .get([
+        EStorage.Appearance,
+        EStorage.PopupWindow,
+        EStorage.Scroll,
+        EStorage.RecentTabs,
+      ])
       .then((storage) => {
         setTheme(
           (storage[EStorage.Appearance] as EAppearance) || EAppearance.Light,
@@ -28,6 +42,7 @@ function Settings() {
             EPopupWindow.UnFixed,
         );
         setScroll((storage[EStorage.Scroll] as EScroll) || EScroll.Default);
+        setRecentTabsEnabled(storage[EStorage.RecentTabs] !== false);
       });
   }, []);
 
@@ -44,6 +59,40 @@ function Settings() {
   const updateScroll = async (value: EScroll) => {
     setScroll(value);
     await handleSelectScroll(value);
+  };
+
+  const updateRecentTabs = async (enabled: boolean) => {
+    setUpdatingRecentTabs(true);
+    setRecentTabsStatus(null);
+    try {
+      await handleSelectRecentTabs(enabled);
+      setRecentTabsEnabled(enabled);
+    } catch {
+      setRecentTabsStatus({
+        text: "Couldn’t save the recent tabs setting. Try again.",
+        error: true,
+      });
+    } finally {
+      setUpdatingRecentTabs(false);
+    }
+  };
+
+  const resetRecentVisits = async () => {
+    setResettingVisits(true);
+    setRecentTabsStatus(null);
+    try {
+      await browser.runtime.sendMessage({
+        type: EMessageFromScriptType.REQUEST_RESET_RECENT_VISITS,
+      });
+      setRecentTabsStatus({ text: "Recent visits reset.", error: false });
+    } catch {
+      setRecentTabsStatus({
+        text: "Couldn’t reset recent visits. Try again.",
+        error: true,
+      });
+    } finally {
+      setResettingVisits(false);
+    }
   };
 
   return (
@@ -87,6 +136,48 @@ function Settings() {
           <p className="text-muted-foreground text-sm">
             Choose the scrolling behavior for the application.
           </p>
+        </div>
+
+        <Separator />
+
+        <h1 className="text-xl font-bold">Recent tabs</h1>
+
+        <div className="flex flex-col space-y-2">
+          <div className="flex items-center justify-between">
+            <Label htmlFor="recent-tabs">Recently visited tabs</Label>
+            <Switch
+              id="recent-tabs"
+              checked={recentTabsEnabled}
+              disabled={updatingRecentTabs}
+              onCheckedChange={updateRecentTabs}
+              aria-describedby="recent-tabs-description"
+            />
+          </div>
+          <p
+            id="recent-tabs-description"
+            className="text-muted-foreground text-sm"
+          >
+            Show up to 5 recent tabs
+          </p>
+        </div>
+
+        <div className="flex flex-col space-y-2">
+          <button
+            type="button"
+            className="border-input hover:bg-secondary focus:ring-ring self-start rounded-md border px-3 py-2 text-sm focus:ring-2 focus:outline-none disabled:opacity-50"
+            disabled={resettingVisits}
+            onClick={resetRecentVisits}
+          >
+            {resettingVisits ? "Resetting…" : "Reset recent visits"}
+          </button>
+          {recentTabsStatus && (
+            <p
+              role={recentTabsStatus.error ? "alert" : "status"}
+              className="text-muted-foreground text-sm"
+            >
+              {recentTabsStatus.text}
+            </p>
+          )}
         </div>
 
         <Separator />

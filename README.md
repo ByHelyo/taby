@@ -19,6 +19,8 @@
 <h3>Functionalities</h3>
 
 - Display all opened tabs, bookmarks and history in current window via a convenient command palette or popup.
+- See up to five recently visited open tabs above the full tab list, most recent first. Each shows how many times it has been selected during the current browser session. Counts are retained when a tab leaves the recent list and reset when the browser session ends. This list supports the same keyboard controls as the full list.
+- Recent tabs are enabled by default. In Settings, turn off `Recently visited tabs` to stop tracking visits and hide the recent section, visit counts, and section labels. Use `Reset recent visits` to clear the recent list and counts across all windows for the current session.
 - Navigation with filtering options
   - Search by title, URL, or index
   - Powered by a fuzzy search filtering
@@ -51,6 +53,7 @@
 - `Escape` to close the menu.
 - `Enter` to switch to the selected tab.
 - `Delete` to close the selected open tab.
+- Right-click a recently visited tab and choose `Delete` to clear its session visit count.
 - `↑` `↓` arrows to navigate and select tabs above and below the currently selected tab.
 - Optional shortcut to duplicate current tab.
 

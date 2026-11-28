@@ -2,6 +2,7 @@ import CommandResults from "./CommandResults.tsx";
 import { ChangeEvent, useEffect, useRef } from "react";
 import browser from "webextension-polyfill";
 import useRefState from "~/hook/useRefState.ts";
+import { focusPopupInput } from "~/lib/focus.ts";
 import { EMessageFromScriptType, TMessageFromScript } from "~/type/message.ts";
 import { EScroll } from "~/type/misc.ts";
 import { TTab } from "~/type/tab.tsx";
@@ -34,15 +35,16 @@ function Command({
   const debounceTimerRef = useRef<NodeJS.Timeout | undefined>(undefined);
 
   useEffect(() => {
-    searchFunction("").then((matched) => {
-      console.log("searchFunction");
-      setElements(matched);
-    });
-    inputRef.current?.focus();
+    void refreshElements(0);
+    const stopFocusingInput = inputRef.current
+      ? focusPopupInput(inputRef.current)
+      : undefined;
     document.addEventListener("keydown", handleKeyDown);
 
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
+      clearTimeout(debounceTimerRef.current);
+      stopFocusingInput?.();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -50,7 +52,10 @@ function Command({
   const handleKeyDown = async (e: KeyboardEvent) => {
     switch (e.key) {
       case "Enter":
-        if (selectedElement.current != null) {
+        if (
+          selectedElement.current != null &&
+          elements.current[selectedElement.current]
+        ) {
           e.preventDefault();
           await goTo(elements.current[selectedElement.current], {
             newTab: e.ctrlKey,
@@ -123,6 +128,15 @@ function Command({
     await refreshElements(selectedIdx);
   };
 
+  const resetVisitCount = async (tab: TTab) => {
+    const message: TMessageFromScript = {
+      type: EMessageFromScriptType.REQUEST_RESET_TAB_VISIT_COUNT,
+      element: tab,
+    };
+    await browser.runtime.sendMessage(message);
+    await refreshElements(selectedElement.current);
+  };
+
   return (
     <div
       ref={menuRef}
@@ -136,7 +150,9 @@ function Command({
           onChange={handleOnChange}
         />
         <span className="text-muted-foreground shrink-0 font-sans text-[16px] leading-[21px] font-normal">
-          {elements.current.length}
+          {closeTabs
+            ? new Set(elements.current.map((tab) => tab.id)).size
+            : elements.current.length}
         </span>
       </div>
       <CommandResults
@@ -145,6 +161,7 @@ function Command({
         selectedElement={selectedElement}
         goTo={goTo}
         scroll={scroll}
+        resetVisitCount={closeTabs ? resetVisitCount : undefined}
       />
     </div>
   );

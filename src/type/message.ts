@@ -7,6 +7,8 @@ export enum EMessageFromScriptType {
   REQUEST_SEARCH_BOOKMARKS,
   REQUEST_SEARCH_HISTORY,
   REQUEST_CLOSE_TAB,
+  REQUEST_RESET_TAB_VISIT_COUNT,
+  REQUEST_RESET_RECENT_VISITS,
 }
 
 export interface TMessageFromScript {

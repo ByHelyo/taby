@@ -9,11 +9,38 @@ import {
   handleRequestSwitchTab,
   handleRequestUpdateCurrentTab,
 } from "./handler.ts";
+import {
+  initializeRecentTabs,
+  recordRecentTab,
+  removeRecentTab,
+  resetTabVisitCount,
+  resetRecentVisits,
+} from "./recent-tabs.ts";
 import browser from "webextension-polyfill";
 
+browser.tabs.onActivated.addListener(({ tabId, windowId }) => {
+  void recordRecentTab(tabId, windowId);
+});
+
+browser.tabs.onRemoved.addListener((tabId, { windowId }) => {
+  void removeRecentTab(tabId, windowId);
+});
+
+browser.tabs.onDetached.addListener((tabId, { oldWindowId }) => {
+  void removeRecentTab(tabId, oldWindowId, { closed: false });
+});
+
+browser.runtime.onStartup.addListener(initializeRecentTabs);
+
 browser.runtime.onInstalled.addListener(async function () {
+  await initializeRecentTabs();
   await browser.storage.local
-    .get([EStorage.Appearance, EStorage.PopupWindow, EStorage.Scroll])
+    .get([
+      EStorage.Appearance,
+      EStorage.PopupWindow,
+      EStorage.Scroll,
+      EStorage.RecentTabs,
+    ])
     .then(async function (storage) {
       const promises = [];
       if (!storage[EStorage.Appearance]) {
@@ -37,6 +64,11 @@ browser.runtime.onInstalled.addListener(async function () {
           }),
         );
       }
+      if (storage[EStorage.RecentTabs] === undefined) {
+        promises.push(
+          browser.storage.local.set({ [EStorage.RecentTabs]: true }),
+        );
+      }
 
       await Promise.all(promises);
     });
@@ -50,9 +82,8 @@ browser.commands.onCommand.addListener(async function (command: string) {
   }
 });
 
-browser.runtime.onMessage.addListener(async function (
-  request: TMessageFromScript,
-) {
+browser.runtime.onMessage.addListener(async function (message: unknown) {
+  const request = message as TMessageFromScript;
   console.log(request);
   switch (request.type) {
     case EMessageFromScriptType.REQUEST_SWITCH_TAB:
@@ -86,6 +117,14 @@ browser.runtime.onMessage.addListener(async function (
       if (request.element) {
         await handleRequestCloseTab(request.element);
       }
+      break;
+    case EMessageFromScriptType.REQUEST_RESET_TAB_VISIT_COUNT:
+      if (request.element?.id != null) {
+        await resetTabVisitCount(request.element.id);
+      }
+      break;
+    case EMessageFromScriptType.REQUEST_RESET_RECENT_VISITS:
+      await resetRecentVisits();
       break;
   }
 });

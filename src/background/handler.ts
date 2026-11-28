@@ -1,5 +1,6 @@
 import { TTab } from "../type/tab.tsx";
 import { flattenBookmarkTreeNode } from "./misc.ts";
+import { getRecentTabs, isRecentTabsEnabled } from "./recent-tabs.ts";
 import Fuse from "fuse.js";
 import browser from "webextension-polyfill";
 
@@ -43,7 +44,30 @@ export const handleRequestSearchOpenTabs = async function (
   );
 
   if (content === "") {
-    return tabs.map(TTab.fromTab);
+    const openTabs = tabs.map(TTab.fromTab);
+    const windowId = tabs[0]?.windowId;
+    if (windowId == null || !(await isRecentTabsEnabled())) {
+      return openTabs;
+    }
+
+    const { ids: recentIds, visitCounts } = await getRecentTabs(windowId);
+    const recentTabs = recentIds.flatMap((id) => {
+      const tab = openTabs.find((tab) => tab.id === id);
+      return tab
+        ? [
+            {
+              ...tab,
+              section: "recent" as const,
+              visitCount: visitCounts[id] ?? 1,
+            },
+          ]
+        : [];
+    });
+
+    return [
+      ...recentTabs,
+      ...openTabs.map((tab) => ({ ...tab, section: "open" as const })),
+    ].map((tab, idx) => ({ ...tab, idx }));
   }
 
   const options = {

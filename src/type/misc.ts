@@ -9,6 +9,7 @@ export enum EStorage {
   Appearance = "appearance",
   PopupWindow = "popup_window",
   Scroll = "scroll",
+  RecentTabs = "recent_tabs_enabled",
 }
 
 export enum EPopupWindow {

@@ -12,3 +12,7 @@ export const handleSelectPopupWindow = async function (variant: EPopupWindow) {
 export const handleSelectScroll = async function (value: EScroll) {
   await browser.storage.local.set({ [EStorage.Scroll]: value });
 };
+
+export const handleSelectRecentTabs = async function (enabled: boolean) {
+  await browser.storage.local.set({ [EStorage.RecentTabs]: enabled });
+};
