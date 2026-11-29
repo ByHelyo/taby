@@ -10,30 +10,42 @@ import {
   handleRequestUpdateCurrentTab,
 } from "./handler.ts";
 import {
+  recordRecentOpenTab,
+  removeRecentOpenTab,
+} from "./recent-open-tabs.ts";
+import {
   initializeRecentTabs,
-  recordRecentTab,
   removeRecentTab,
-  resetTabVisitCount,
+  deleteVisitedPage,
   resetRecentVisits,
+  updateRecentTab,
 } from "./recent-tabs.ts";
 import browser from "webextension-polyfill";
 
-browser.tabs.onActivated.addListener(({ tabId, windowId }) => {
-  void recordRecentTab(tabId, windowId);
+browser.tabs.onActivated.addListener(({ tabId }) => {
+  void recordRecentOpenTab(tabId).catch(console.error);
 });
 
-browser.tabs.onRemoved.addListener((tabId, { windowId }) => {
-  void removeRecentTab(tabId, windowId);
+browser.tabs.onCreated.addListener((tab) => {
+  void updateRecentTab(tab, true).catch(console.error);
 });
 
-browser.tabs.onDetached.addListener((tabId, { oldWindowId }) => {
-  void removeRecentTab(tabId, oldWindowId, { closed: false });
+browser.tabs.onRemoved.addListener((tabId) => {
+  void removeRecentTab(tabId).catch(console.error);
+  void removeRecentOpenTab(tabId).catch(console.error);
 });
 
-browser.runtime.onStartup.addListener(initializeRecentTabs);
+browser.tabs.onUpdated.addListener((_tabId, changes, tab) => {
+  if (changes.url || changes.title || changes.favIconUrl !== undefined) {
+    void updateRecentTab(tab, changes.url !== undefined).catch(console.error);
+  }
+});
+
+browser.runtime.onStartup.addListener(() => {
+  void initializeRecentTabs().catch(console.error);
+});
 
 browser.runtime.onInstalled.addListener(async function () {
-  await initializeRecentTabs();
   await browser.storage.local
     .get([
       EStorage.Appearance,
@@ -66,12 +78,13 @@ browser.runtime.onInstalled.addListener(async function () {
       }
       if (storage[EStorage.RecentTabs] === undefined) {
         promises.push(
-          browser.storage.local.set({ [EStorage.RecentTabs]: true }),
+          browser.storage.local.set({ [EStorage.RecentTabs]: false }),
         );
       }
 
       await Promise.all(promises);
     });
+  await initializeRecentTabs().catch(console.error);
 });
 
 browser.commands.onCommand.addListener(async function (command: string) {
@@ -84,7 +97,6 @@ browser.commands.onCommand.addListener(async function (command: string) {
 
 browser.runtime.onMessage.addListener(async function (message: unknown) {
   const request = message as TMessageFromScript;
-  console.log(request);
   switch (request.type) {
     case EMessageFromScriptType.REQUEST_SWITCH_TAB:
       if (request.element) {
@@ -119,8 +131,8 @@ browser.runtime.onMessage.addListener(async function (message: unknown) {
       }
       break;
     case EMessageFromScriptType.REQUEST_RESET_TAB_VISIT_COUNT:
-      if (request.element?.id != null) {
-        await resetTabVisitCount(request.element.id);
+      if (request.element?.url) {
+        await deleteVisitedPage(request.element.url);
       }
       break;
     case EMessageFromScriptType.REQUEST_RESET_RECENT_VISITS:

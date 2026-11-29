@@ -67,7 +67,7 @@ function VisitCountMenu({ tab, x, y, onClose, onReset }: VisitCountMenuProps) {
       await onReset(tab);
       onClose();
     } catch {
-      setError("Couldn’t delete the visit count. Try again.");
+      setError("Couldn’t delete this saved page. Try again.");
       setResetting(false);
     }
   };
@@ -76,7 +76,7 @@ function VisitCountMenu({ tab, x, y, onClose, onReset }: VisitCountMenuProps) {
     <div
       ref={menuRef}
       role="menu"
-      aria-label={`Visit count for ${tab.title}`}
+      aria-label={`Options for ${tab.title}`}
       className="bg-popover text-popover-foreground border-border fixed z-50 w-[208px] rounded-md border p-1 shadow-md"
       style={{ left: x, top: y }}
       onContextMenu={(event) => event.preventDefault()}

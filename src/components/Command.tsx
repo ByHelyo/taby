@@ -10,6 +10,7 @@ import { TTab } from "~/type/tab.tsx";
 interface TCommandProps {
   placeholder: string;
   scroll: EScroll;
+  showUrls: boolean;
   searchFunction: (query: string) => Promise<TTab[]>;
   messageType: EMessageFromScriptType;
   closeTabs?: boolean;
@@ -22,6 +23,7 @@ export interface TGoToOptions {
 function Command({
   placeholder,
   scroll,
+  showUrls,
   searchFunction,
   messageType,
   closeTabs = false,
@@ -151,7 +153,11 @@ function Command({
         />
         <span className="text-muted-foreground shrink-0 font-sans text-[16px] leading-[21px] font-normal">
           {closeTabs
-            ? new Set(elements.current.map((tab) => tab.id)).size
+            ? new Set(
+                elements.current.map((tab) =>
+                  tab.id == null ? `page:${tab.url}` : `tab:${tab.id}`,
+                ),
+              ).size
             : elements.current.length}
         </span>
       </div>
@@ -161,6 +167,7 @@ function Command({
         selectedElement={selectedElement}
         goTo={goTo}
         scroll={scroll}
+        showUrls={showUrls}
         resetVisitCount={closeTabs ? resetVisitCount : undefined}
       />
     </div>

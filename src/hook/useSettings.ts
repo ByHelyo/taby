@@ -6,6 +6,7 @@ function useSettings() {
   const [theme, setTheme] = useState(EAppearance.Light);
   const [popupFixed, setPopupFixed] = useState(EPopupWindow.UnFixed);
   const [scroll, setScroll] = useState<EScroll>(EScroll.Default);
+  const [showUrls, setShowUrls] = useState(true);
 
   const handleSettings = async (
     changes: Record<string, browser.Storage.StorageChange>,
@@ -17,17 +18,25 @@ function useSettings() {
         setPopupFixed(newValue as EPopupWindow);
       } else if (key === EStorage.Scroll) {
         setScroll(newValue as EScroll);
+      } else if (key === EStorage.ShowUrls) {
+        setShowUrls(newValue !== false);
       }
     }
   };
 
   useEffect(() => {
     browser.storage.local
-      .get([EStorage.Appearance, EStorage.PopupWindow, EStorage.Scroll])
+      .get([
+        EStorage.Appearance,
+        EStorage.PopupWindow,
+        EStorage.Scroll,
+        EStorage.ShowUrls,
+      ])
       .then((storage) => {
         setTheme(storage[EStorage.Appearance] as EAppearance);
         setPopupFixed(storage[EStorage.PopupWindow] as EPopupWindow);
         setScroll(storage[EStorage.Scroll] as EScroll);
+        setShowUrls(storage[EStorage.ShowUrls] !== false);
       });
 
     browser.storage.onChanged.addListener(handleSettings);
@@ -41,6 +50,7 @@ function useSettings() {
     theme,
     popupFixed,
     scroll,
+    showUrls,
   };
 }
 

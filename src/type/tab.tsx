@@ -10,7 +10,7 @@ export class TTab {
   id: number | null;
   key: number | null;
   favIconUrl: string | null;
-  section?: "recent" | "open";
+  section?: "recent" | "most-visited" | "open";
   visitCount?: number;
 
   constructor(

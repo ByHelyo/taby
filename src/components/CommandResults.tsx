@@ -19,6 +19,7 @@ interface TTabResultsProps {
   setSelectedElement: (idx: number) => void;
   goTo: (tab: TTab, options: TGoToOptions) => Promise<void>;
   scroll: EScroll;
+  showUrls: boolean;
   resetVisitCount?: (tab: TTab) => Promise<void>;
 }
 
@@ -33,14 +34,24 @@ const menu_size =
   window_size - SEARCH_INPUT_SIZE - PADDINGS_SEARCH_LIST - BORDER_SIZE;
 const defaultCapacity = Math.floor(menu_size / SEARCH_ITEM_SIZE);
 
+const sectionLabels = {
+  recent: "Recent tabs",
+  "most-visited": "Most visited",
+  open: "All open tabs",
+};
+
+function isAdditionalSection(section: TTab["section"]) {
+  return section === "recent" || section === "most-visited";
+}
+
 function showsSectionHeading(
   elements: TTab[],
   index: number,
   start: number,
-  hideRecentHeading = false,
+  hideLeadingHeading = false,
 ) {
   const section = elements[index].section;
-  if (index === start && section === "recent" && hideRecentHeading)
+  if (index === start && isAdditionalSection(section) && hideLeadingHeading)
     return false;
   return (
     section &&
@@ -52,14 +63,14 @@ function showsSectionHeading(
 function getVisibleEnd(
   elements: TTab[],
   start: number,
-  hideRecentHeading = false,
+  hideLeadingHeading = false,
 ): number {
   let height = 0;
   let end = start;
   while (end < elements.length) {
     const itemHeight =
       SEARCH_ITEM_SIZE +
-      (showsSectionHeading(elements, end, start, hideRecentHeading)
+      (showsSectionHeading(elements, end, start, hideLeadingHeading)
         ? SECTION_HEADING_SIZE
         : 0);
     if (height + itemHeight > menu_size) break;
@@ -75,6 +86,7 @@ function CommandResults({
   setSelectedElement,
   goTo,
   scroll,
+  showUrls,
   resetVisitCount,
 }: TTabResultsProps) {
   const [contextMenu, setContextMenu] = useState<{
@@ -85,7 +97,7 @@ function CommandResults({
   const closeContextMenu = useCallback(() => setContextMenu(null), []);
   const start = useRef(0);
   const end = useRef(defaultCapacity);
-  const hideRecentHeading = useRef(false);
+  const hideLeadingHeading = useRef(false);
   const selected =
     selectedElement.current == null
       ? undefined
@@ -93,17 +105,17 @@ function CommandResults({
 
   if (
     selected?.section !== "open" ||
-    elements.current[start.current]?.section !== "recent" ||
+    !isAdditionalSection(elements.current[start.current]?.section) ||
     getVisibleEnd(elements.current, start.current) === elements.current.length
   ) {
-    hideRecentHeading.current = false;
+    hideLeadingHeading.current = false;
   }
 
   // Keep the open-tabs label visible and let earlier section headings scroll off.
   end.current = getVisibleEnd(
     elements.current,
     start.current,
-    hideRecentHeading.current,
+    hideLeadingHeading.current,
   );
 
   // Searches and closing a tab can move the selection outside the old page.
@@ -113,7 +125,7 @@ function CommandResults({
       selectedElement.current >= end.current)
   ) {
     start.current = Math.max(0, selectedElement.current - defaultCapacity + 1);
-    hideRecentHeading.current = false;
+    hideLeadingHeading.current = false;
     end.current = getVisibleEnd(elements.current, start.current);
     while (
       selectedElement.current >= end.current &&
@@ -130,18 +142,18 @@ function CommandResults({
       const previousStart = start.current - 1;
       let hideHeading = false;
       let previousEnd = getVisibleEnd(elements.current, previousStart);
-      // A single recent row can fit even if its heading has scrolled offscreen.
+      // A row from an earlier section can fit after its heading scrolls offscreen.
       if (
         previousEnd !== end.current &&
         selected?.section === "open" &&
-        elements.current[previousStart].section === "recent"
+        isAdditionalSection(elements.current[previousStart].section)
       ) {
         hideHeading = true;
         previousEnd = getVisibleEnd(elements.current, previousStart, true);
       }
       if (previousEnd !== end.current) break;
       start.current = previousStart;
-      hideRecentHeading.current = hideHeading;
+      hideLeadingHeading.current = hideHeading;
     }
   }
 
@@ -234,12 +246,10 @@ function CommandResults({
                 elements.current,
                 element.idx,
                 start.current,
-                hideRecentHeading.current,
+                hideLeadingHeading.current,
               ) && (
                 <li className="text-muted-foreground px-[6px] py-[6px] font-sans text-[12px] leading-[18px] font-semibold">
-                  {element.section === "recent"
-                    ? "Recently visited"
-                    : "All open tabs"}
+                  {element.section && sectionLabels[element.section]}
                 </li>
               )}
               <li
@@ -280,22 +290,36 @@ function CommandResults({
                 ) : (
                   <div className="h-[18px] w-[18px] shrink-0" />
                 )}
-                <span
-                  className={cn(
-                    "text-foreground min-w-0 flex-1 truncate font-sans text-[14px] leading-[21px] font-normal",
-                    element.idx === selectedElement.current &&
-                      "text-secondary-foreground",
+                <span className="flex min-w-0 flex-1 items-center gap-[8px]">
+                  <span
+                    className={cn(
+                      "text-foreground min-w-0 truncate font-sans text-[14px] leading-[21px] font-normal",
+                      element.idx === selectedElement.current &&
+                        "text-secondary-foreground",
+                    )}
+                    title={element.title}
+                  >
+                    {element.title}
+                  </span>
+                  {showUrls && element.url && (
+                    <span
+                      className="text-muted-foreground max-w-[45%] shrink-0 truncate font-sans text-[12px] leading-[21px]"
+                      title={element.url}
+                    >
+                      {element.url
+                        .replace(/^https:\/\//i, "")
+                        .replace(/^(https?:\/\/)?www\./i, "$1")
+                        .replace(/\/$/, "")}
+                    </span>
                   )}
-                >
-                  {element.title}
                 </span>
                 {element.visitCount != null && (
                   <span
                     className="text-muted-foreground shrink-0 font-sans text-[12px] leading-[21px]"
-                    title="Times this tab was selected during this browser session"
+                    title="Times this page was opened"
                   >
                     {element.visitCount}{" "}
-                    {element.visitCount === 1 ? "visit" : "visits"}
+                    {element.visitCount === 1 ? "open" : "opens"}
                   </span>
                 )}
               </li>
@@ -305,7 +329,7 @@ function CommandResults({
       )}
       {contextMenu && resetVisitCount && (
         <VisitCountMenu
-          key={contextMenu.tab.id}
+          key={contextMenu.tab.url}
           {...contextMenu}
           onClose={closeContextMenu}
           onReset={resetVisitCount}
