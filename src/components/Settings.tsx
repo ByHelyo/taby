@@ -5,10 +5,18 @@ import { Label } from "~/components/ui/label";
 import { ScrollArea } from "~/components/ui/scroll-area";
 import { Switch } from "~/components/ui/switch";
 import {
+  RESULT_COUNTS,
+  ResultCount,
+  normalizeResultCount,
+} from "~/lib/result-count";
+import {
   handleSelectAppearance,
   handleSelectPopupWindow,
   handleSelectScroll,
   handleSelectRecentTabs,
+  handleSelectRecentOpenTabs,
+  handleSelectRecentOpenTabCount,
+  handleSelectShowUrls,
 } from "~/lib/storage";
 import { EMessageFromScriptType } from "~/type/message.ts";
 import { EAppearance, EPopupWindow, EStorage, EScroll } from "~/type/misc";
@@ -17,7 +25,16 @@ function Settings() {
   const [theme, setTheme] = useState<EAppearance>(EAppearance.Light);
   const [isFixed, setIsFixed] = useState<EPopupWindow>(EPopupWindow.Fixed);
   const [scroll, setScroll] = useState<EScroll>(EScroll.Default);
-  const [recentTabsEnabled, setRecentTabsEnabled] = useState(true);
+  const [showUrls, setShowUrls] = useState(true);
+  const [updatingShowUrls, setUpdatingShowUrls] = useState(false);
+  const [showUrlsError, setShowUrlsError] = useState("");
+  const [recentTabsEnabled, setRecentTabsEnabled] = useState(false);
+  const [recentOpenTabsEnabled, setRecentOpenTabsEnabled] = useState(false);
+  const [recentOpenTabCount, setRecentOpenTabCount] = useState<ResultCount>(5);
+  const [updatingRecentOpenTabs, setUpdatingRecentOpenTabs] = useState(false);
+  const [updatingRecentOpenTabCount, setUpdatingRecentOpenTabCount] =
+    useState(false);
+  const [recentOpenTabsError, setRecentOpenTabsError] = useState("");
   const [updatingRecentTabs, setUpdatingRecentTabs] = useState(false);
   const [resettingVisits, setResettingVisits] = useState(false);
   const [recentTabsStatus, setRecentTabsStatus] = useState<{
@@ -32,6 +49,9 @@ function Settings() {
         EStorage.PopupWindow,
         EStorage.Scroll,
         EStorage.RecentTabs,
+        EStorage.RecentOpenTabs,
+        EStorage.RecentOpenTabCount,
+        EStorage.ShowUrls,
       ])
       .then((storage) => {
         setTheme(
@@ -42,7 +62,12 @@ function Settings() {
             EPopupWindow.UnFixed,
         );
         setScroll((storage[EStorage.Scroll] as EScroll) || EScroll.Default);
-        setRecentTabsEnabled(storage[EStorage.RecentTabs] !== false);
+        setRecentTabsEnabled(storage[EStorage.RecentTabs] === true);
+        setRecentOpenTabsEnabled(storage[EStorage.RecentOpenTabs] === true);
+        setRecentOpenTabCount(
+          normalizeResultCount(storage[EStorage.RecentOpenTabCount]),
+        );
+        setShowUrls(storage[EStorage.ShowUrls] !== false);
       });
   }, []);
 
@@ -69,11 +94,39 @@ function Settings() {
       setRecentTabsEnabled(enabled);
     } catch {
       setRecentTabsStatus({
-        text: "Couldn’t save the recent tabs setting. Try again.",
+        text: "Couldn’t save the most visited pages setting. Try again.",
         error: true,
       });
     } finally {
       setUpdatingRecentTabs(false);
+    }
+  };
+
+  const updateShowUrls = async (enabled: boolean) => {
+    setUpdatingShowUrls(true);
+    setShowUrlsError("");
+    try {
+      await handleSelectShowUrls(enabled);
+      setShowUrls(enabled);
+    } catch {
+      setShowUrlsError("Couldn’t save the URL display setting. Try again.");
+    } finally {
+      setUpdatingShowUrls(false);
+    }
+  };
+
+  const updateRecentOpenTabs = async (enabled: boolean) => {
+    setUpdatingRecentOpenTabs(true);
+    setRecentOpenTabsError("");
+    try {
+      await handleSelectRecentOpenTabs(enabled);
+      setRecentOpenTabsEnabled(enabled);
+    } catch {
+      setRecentOpenTabsError(
+        "Couldn’t save the recent tabs setting. Try again.",
+      );
+    } finally {
+      setUpdatingRecentOpenTabs(false);
     }
   };
 
@@ -84,14 +137,27 @@ function Settings() {
       await browser.runtime.sendMessage({
         type: EMessageFromScriptType.REQUEST_RESET_RECENT_VISITS,
       });
-      setRecentTabsStatus({ text: "Recent visits reset.", error: false });
+      setRecentTabsStatus({ text: "Visits reset.", error: false });
     } catch {
       setRecentTabsStatus({
-        text: "Couldn’t reset recent visits. Try again.",
+        text: "Couldn’t reset visits. Try again.",
         error: true,
       });
     } finally {
       setResettingVisits(false);
+    }
+  };
+
+  const updateRecentOpenTabCount = async (count: ResultCount) => {
+    setUpdatingRecentOpenTabCount(true);
+    setRecentOpenTabsError("");
+    try {
+      await handleSelectRecentOpenTabCount(count);
+      setRecentOpenTabCount(count);
+    } catch {
+      setRecentOpenTabsError("Couldn’t save the recent tab count. Try again.");
+    } finally {
+      setUpdatingRecentOpenTabCount(false);
     }
   };
 
@@ -138,13 +204,85 @@ function Settings() {
           </p>
         </div>
 
+        <div className="flex flex-col space-y-2">
+          <div className="flex items-center justify-between">
+            <Label htmlFor="show-urls">Show URLs</Label>
+            <Switch
+              id="show-urls"
+              checked={showUrls}
+              disabled={updatingShowUrls}
+              onCheckedChange={updateShowUrls}
+              aria-describedby="show-urls-description"
+            />
+          </div>
+          <p
+            id="show-urls-description"
+            className="text-muted-foreground text-sm"
+          >
+            Display page URLs next to titles.
+          </p>
+          {showUrlsError && (
+            <p role="alert" className="text-muted-foreground text-sm">
+              {showUrlsError}
+            </p>
+          )}
+        </div>
+
         <Separator />
 
         <h1 className="text-xl font-bold">Recent tabs</h1>
 
         <div className="flex flex-col space-y-2">
           <div className="flex items-center justify-between">
-            <Label htmlFor="recent-tabs">Recently visited tabs</Label>
+            <Label htmlFor="recent-open-tabs">Recent tabs</Label>
+            <Switch
+              id="recent-open-tabs"
+              checked={recentOpenTabsEnabled}
+              disabled={updatingRecentOpenTabs || updatingRecentOpenTabCount}
+              onCheckedChange={updateRecentOpenTabs}
+              aria-describedby="recent-open-tabs-description"
+            />
+          </div>
+          <p
+            id="recent-open-tabs-description"
+            className="text-muted-foreground text-sm"
+          >
+            Show recently viewed open tabs in this window.
+          </p>
+          <div className="flex items-center justify-between space-x-4">
+            <Label htmlFor="recent-open-tab-count">Tabs to show</Label>
+            <select
+              id="recent-open-tab-count"
+              value={recentOpenTabCount}
+              disabled={updatingRecentOpenTabs || updatingRecentOpenTabCount}
+              onChange={(event) =>
+                updateRecentOpenTabCount(
+                  normalizeResultCount(Number(event.target.value)),
+                )
+              }
+              className="border-input bg-background ring-offset-background focus:ring-ring w-[80px] rounded-md border px-3 py-2 text-sm focus:ring-2 focus:ring-offset-2 focus:outline-hidden disabled:opacity-50"
+            >
+              {RESULT_COUNTS.map((count) => (
+                <option key={count} value={count}>
+                  {count}
+                </option>
+              ))}
+            </select>
+          </div>
+          {recentOpenTabsError && (
+            <p role="alert" className="text-muted-foreground text-sm">
+              {recentOpenTabsError}
+            </p>
+          )}
+        </div>
+
+        <Separator />
+
+        <h1 className="text-xl font-bold">Most visited pages</h1>
+
+        <div className="flex flex-col space-y-2">
+          <div className="flex items-center justify-between">
+            <Label htmlFor="recent-tabs">Most visited pages</Label>
             <Switch
               id="recent-tabs"
               checked={recentTabsEnabled}
@@ -157,7 +295,7 @@ function Settings() {
             id="recent-tabs-description"
             className="text-muted-foreground text-sm"
           >
-            Show up to 5 recent tabs
+            Show up to 5 most visited pages.
           </p>
         </div>
 
@@ -168,7 +306,7 @@ function Settings() {
             disabled={resettingVisits}
             onClick={resetRecentVisits}
           >
-            {resettingVisits ? "Resetting…" : "Reset recent visits"}
+            {resettingVisits ? "Resetting…" : "Reset visits"}
           </button>
           {recentTabsStatus && (
             <p

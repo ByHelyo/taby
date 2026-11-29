@@ -1,6 +1,10 @@
 import { TTab } from "../type/tab.tsx";
 import { flattenBookmarkTreeNode } from "./misc.ts";
-import { getRecentTabs, isRecentTabsEnabled } from "./recent-tabs.ts";
+import { getRecentOpenTabs } from "./recent-open-tabs.ts";
+import {
+  getRecentTabs as getMostVisitedPages,
+  isRecentTabsEnabled as isMostVisitedEnabled,
+} from "./recent-tabs.ts";
 import Fuse from "fuse.js";
 import browser from "webextension-polyfill";
 
@@ -10,7 +14,11 @@ export const handleDuplicateTab = async function () {
 };
 
 export const handleRequestSwitchTab = async function (tab: TTab) {
-  await browser.tabs.update(tab.id || undefined, { active: true });
+  if (tab.id == null) {
+    await browser.tabs.create({ url: tab.url });
+    return;
+  }
+  await browser.tabs.update(tab.id, { active: true });
 };
 
 export const handleRequestCloseTab = async function (tab: TTab) {
@@ -42,30 +50,40 @@ export const handleRequestSearchOpenTabs = async function (
   const tabs = (await browser.tabs.query({ lastFocusedWindow: true })).filter(
     (tab) => tab.url !== "about:firefoxview" && tab.title !== "Firefox View",
   );
+  const openTabs = tabs.map(TTab.fromTab);
+  const [recentResult, mostVisitedResult] = await Promise.allSettled([
+    getRecentOpenTabs(tabs),
+    isMostVisitedEnabled().then((enabled) =>
+      enabled ? getMostVisitedPages() : [],
+    ),
+  ]);
+  if (recentResult.status === "rejected") {
+    console.warn("Could not load recent tabs", recentResult.reason);
+  }
+  if (mostVisitedResult.status === "rejected") {
+    console.warn("Could not load most visited pages", mostVisitedResult.reason);
+  }
+
+  const recentTabs: TTab[] = (
+    recentResult.status === "fulfilled" ? recentResult.value : []
+  ).map((tab, idx) => ({
+    ...TTab.fromTab(tab, idx),
+    key: openTabs.find((open) => open.id === tab.id)?.key ?? null,
+    section: "recent",
+  }));
+  const mostVisitedTabs: TTab[] = (
+    mostVisitedResult.status === "fulfilled" ? mostVisitedResult.value : []
+  ).map((visit, idx) => ({
+    ...new TTab(visit.title, visit.url, idx, null, null, visit.favIconUrl),
+    section: "most-visited",
+    visitCount: visit.visitCount,
+  }));
 
   if (content === "") {
-    const openTabs = tabs.map(TTab.fromTab);
-    const windowId = tabs[0]?.windowId;
-    if (windowId == null || !(await isRecentTabsEnabled())) {
-      return openTabs;
-    }
-
-    const { ids: recentIds, visitCounts } = await getRecentTabs(windowId);
-    const recentTabs = recentIds.flatMap((id) => {
-      const tab = openTabs.find((tab) => tab.id === id);
-      return tab
-        ? [
-            {
-              ...tab,
-              section: "recent" as const,
-              visitCount: visitCounts[id] ?? 1,
-            },
-          ]
-        : [];
-    });
-
+    if (!recentTabs.length && !mostVisitedTabs.length) return openTabs;
     return [
       ...recentTabs,
+      ...mostVisitedTabs,
       ...openTabs.map((tab) => ({ ...tab, section: "open" as const })),
     ].map((tab, idx) => ({ ...tab, idx }));
   }
@@ -73,7 +91,11 @@ export const handleRequestSearchOpenTabs = async function (
   const options = {
     keys: ["title", "url", "key"],
   };
-  const fuse = new Fuse(tabs.map(TTab.fromTab), options);
+  // Search saved history too, without duplicating URLs already in open tabs.
+  const closedMostVisitedTabs = mostVisitedTabs
+    .filter((tab) => !openTabs.some((open) => open.url === tab.url))
+    .map((tab) => ({ ...tab, section: undefined }));
+  const fuse = new Fuse([...openTabs, ...closedMostVisitedTabs], options);
 
   return fuse.search(content).map(function (tab, idx) {
     return {

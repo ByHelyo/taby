@@ -10,6 +10,9 @@ export enum EStorage {
   PopupWindow = "popup_window",
   Scroll = "scroll",
   RecentTabs = "recent_tabs_enabled",
+  RecentOpenTabs = "recent_open_tabs_enabled",
+  RecentOpenTabCount = "recent_open_tab_count",
+  ShowUrls = "show_urls",
 }
 
 export enum EPopupWindow {

@@ -13,7 +13,7 @@ import {
 import { EMessageFromScriptType } from "~/type/message.ts";
 
 function App() {
-  const { theme, popupFixed, scroll } = useSettings();
+  const { theme, popupFixed, scroll, showUrls } = useSettings();
   const { group, setGroup, prevGroup, nextGroup } = useGroup(
     ESelectedGroup.Tab,
   );
@@ -62,8 +62,9 @@ function App() {
           <Command
             searchFunction={search_open_tabs}
             messageType={EMessageFromScriptType.REQUEST_SWITCH_TAB}
-            placeholder="Search open tabs"
+            placeholder="Search tabs"
             scroll={scroll}
+            showUrls={showUrls}
             closeTabs
           />
         )}
@@ -73,6 +74,7 @@ function App() {
             messageType={EMessageFromScriptType.REQUEST_UPDATE_CURRENT_TAB}
             placeholder="Search bookmarks"
             scroll={scroll}
+            showUrls={showUrls}
           />
         )}
         {group === ESelectedGroup.History && (
@@ -81,6 +83,7 @@ function App() {
             messageType={EMessageFromScriptType.REQUEST_UPDATE_CURRENT_TAB}
             placeholder="Search history"
             scroll={scroll}
+            showUrls={showUrls}
           />
         )}
         {group === ESelectedGroup.Settings && <Settings />}

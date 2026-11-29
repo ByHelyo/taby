@@ -1,4 +1,5 @@
 import browser from "webextension-polyfill";
+import { ResultCount } from "~/lib/result-count";
 import { EAppearance, EPopupWindow, EScroll, EStorage } from "~/type/misc";
 
 export const handleSelectAppearance = async function (theme: EAppearance) {
@@ -15,4 +16,18 @@ export const handleSelectScroll = async function (value: EScroll) {
 
 export const handleSelectRecentTabs = async function (enabled: boolean) {
   await browser.storage.local.set({ [EStorage.RecentTabs]: enabled });
+};
+
+export const handleSelectRecentOpenTabs = async function (enabled: boolean) {
+  await browser.storage.local.set({ [EStorage.RecentOpenTabs]: enabled });
+};
+
+export const handleSelectRecentOpenTabCount = async function (
+  count: ResultCount,
+) {
+  await browser.storage.local.set({ [EStorage.RecentOpenTabCount]: count });
+};
+
+export const handleSelectShowUrls = async function (enabled: boolean) {
+  await browser.storage.local.set({ [EStorage.ShowUrls]: enabled });
 };
